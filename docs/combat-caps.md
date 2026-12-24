@@ -83,12 +83,14 @@ A unit with 1e15+ HP can't realistically be killed by 1e9 hits. Above about 1e25
 
 - **Starts after** 180 s of game time in multiplayer (300 s in single player), so sooner in real time at 2× or 3×.
 - **Every second, each troop loses 2% of its current HP**, capped at 1e9 like any hit.
-  - Buildings are immune, and Steel Coat blocks ticks.
+  - Buildings are immune, and Steel Coat blocks ticks. The clock counts from the start of combat, not from the last hit.
   - In multiplayer, healing stops (except Warlord banners).
 - **How long it takes.** A unit at or under the 1e9 cap, with no healing or coats, dies about 15 min after the stalemate starts (about 5 min at 3×). So a stuck fight between normal units ends within about 18 min of game time (about 6 min at 3×).
 - **No timeout and no draw.**
   - A battle ends only when a base dies, or when you forfeit (counts as a loss) or quit (abandons the run).
-  - It can only go on forever if one side has units past the 1e9 cap that the other can't kill: Reactor troops or Heartvine-healed units.
+  - It can only go on forever if one side has units the other can't remove: Reactor troops, Heartvine-healed units, or troops fed by a fast stream of Warlord banners.
+  - Some troops never take stalemate damage at all: Ghost-class troops, Sporelings and invisible troops.
+  - In single player, healing never stops during a stalemate, so strong healing can outlast it.
 - **Lives:**
   - 5 in multiplayer.
   - Early on (about the first 3 years, longer with the Vigilant perk), a lost battle costs no life.
