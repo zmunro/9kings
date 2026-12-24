@@ -153,9 +153,75 @@ A raw +Infinity skips the clamp. `max(HP − ∞, 0) = 0`, so the target dies un
 
 **Result.** Displayed HP above 1e9 has no combat effect for normal units, on either side, ghosts included. That explains the community reports of E21–E91 HP units dying to roughly 1e9 hits.
 
-### 5.2 Clusters (troop grouping)
+### 5.2 Troop grouping (clusters)
 
-> **Being re-checked.** This section is being verified against the code after a community dataminer proposed a different formula (`physical targets = 81 + ⌈(population − 81) ÷ cluster size⌉`, with bundle sizes changing at 300 and 1,800). The corrected section will be added here once the check is done. Until then, treat any troop-grouping thresholds, including the 100/450 figures in the player guide, as unconfirmed.
+Big plots are simulated as bundles: one battle entity stands for several troops. Its HP and attack are multiplied by the bundle size, then HP is clamped to 1e9 (§5.1).
+
+**Bundle size (Code).**
+- k comes from the plot's own physical troop count, `c = Min(T, 4999)`.
+  - T is the plot's troop count, the number shown on the plot (`_inPlotCount` +0x194).
+  - The cap is `KingdomAreaPhysicalTroopCap`, read by `get_TargetPhysicalTroopCount` at 0x32EF2F0.
+- The thresholds:
+  - k = 1 if c < 100;
+  - k = 4 if 100 ≤ c ≤ 449;
+  - k = 9 if c ≥ 450.
+- k is always 1 for troop types with `canBeClustered = 0`. Only the player Boar and Raptor have it at 0; 64 of 66 troop assets are clusterable (Data).
+- k is not based on a kingdom-wide count. `TroopCountExactThreshold` (250) is only read by the battle-bar UI. The `disableClusters` argument is never set by any caller.
+
+**Two code paths build a plot's entities (Code):**
+
+1. **Wave-end rebuild.** This is the normal state at the start of the next battle.
+   - `KingdomArea.Wave_End` (0x3302248) removes every troop entity on the plot, then calls `TroopSo.Regen(c)` (virtual call at 0x33024A8).
+   - `TroopSo.<RegenCoroutine>` (0x331DE08) spawns floor(c/k) full bundles, then c mod k **single** troops.
+   - Thresholds: `CMP 0x64` at 0x331E048 and `CMP 0x1C1` / `B.LS` at 0x331E05C. The bundle size is written at 0x331E22C.
+   - **Entities = floor(c/k) + (c mod k).**
+2. **Top-up when troops are added** (`AddTroops` → `KingdomArea.<AddTroops_Internal>`, 0x330AA48).
+   - It loops while `c − live ≥ 1`. Each pass spawns one entity holding `Min(k, missing)` troops (0x330AC54/0x330AC58; size written at 0x330ACA8).
+   - Thresholds: `CMP 0x64` at 0x330AD1C and `CMP 0x1C2` at 0x330AD30.
+   - Existing entities are never resized. The remainder becomes one smaller bundle, and earlier entities keep their size.
+
+**History matters until the next wave end.**
+- Troops added since the last wave end are appended in chunks sized by the new c, and earlier entities are not merged. Adds come from placing a card, spells, decrees, and battle-start effects such as Farm or Mercenary.
+- Removals (`RemoveTroops`, 0x32F2DC0) drop whole entities from the end of the list and never split a bundle.
+- Every wave end resets the plot to the rebuild layout.
+- **Save load:** the card's starting troops arrive as singles, then a top-up to the saved count, clustered normally.
+- **Multiplayer ghosts:** they are skipped at wave end (0x3302424). Instead the viewer's device rebuilds them with an instant top-up from the opponent's saved troop count, giving about F + ceil((c − F)/k) entities, where F is the card's starting troop count. (Inference: this assumes the instant top-up completes synchronously.)
+
+**Mecha exception.** `FillFormationSpecifier` (0x3304A30) runs at battle start, and only when the plot holds Mechas. It merges 81 entities into one big Mecha, or 9 into a normal one. It counts entities, not troops. This is the only 81 anywhere in troop-related code. That it is old content comes only from names (`m_OldMecha*`, `zOLDMecha_*`).
+
+**Scaling (Code).** HP, strength, crit chance (capped at 1), lifesteal and enchantment powers scale by the bundle size; attack delay, walk speed, crit multiplier and first-hit do not. The popup shows one troop's stats. Player projectile troops fire at `_additionalRangedEnemies + clusterSize` targets, each arrow carrying the full bundle strength; enemy and ghost troops get no fan-out.
+
+**Community formula checked.** A Discord dataminer proposed `physical targets = 81 + ceil((Population − 81) / ClusterSize)`, with 4-bundles from 300 and 9-bundles from 1,800. It is **false** for Android 1.1.1.
+- The thresholds are 100 and 450, not 300 and 1,800. No troop, kingdom or wave code compares against 300, 299, 1,800 or 1,799.
+- No fixed block of 81 single troops exists.
+- The formula has no 4,999 cap.
+- What it gets right: the bundle sizes 1/4/9, and that a top-up's remainder becomes one smaller bundle.
+- Its shape matches a top-up of a plot that already holds 81 singles (Inference).
+- Other builds (Steam/PC, other mobile versions) were not examined. A graphics option `clusterSettings` (defaultcluster / cluster4 / cluster9) is written by `SetClustersSize` (0x30EB5CC), but nothing in this build reads it.
+
+| Plot troops | Bundle size | Entities at battle start (after a wave-end rebuild) | Entities from one top-up of an empty plot | Discord formula |
+|---|---|---|---|---|
+| 99 | 1 | 99 | 99 | 99 |
+| 100 | 4 | 25 | 25 | 100 |
+| 299 | 4 | 77 | 75 | 299 |
+| 300 | 4 | 75 | 75 | 136 |
+| 449 | 4 | 113 | 113 | 173 |
+| 450 | 9 | 50 | 50 | 174 |
+| 600 | 9 | 72 | 67 | 211 |
+| 900 | 9 | 100 | 100 | 286 |
+| 1,200 | 9 | 136 | 134 | 361 |
+| 1,500 | 9 | 172 | 167 | 436 |
+| 1,799 | 9 | 207 | 200 | 511 |
+| 1,800 | 9 | 200 | 200 | 272 |
+| 4,999 | 9 | 559 | 556 | 628 |
+| 6,000 | 9 | 559 (capped) | 556 (capped) | 739 |
+
+The player's Boar and Raptor always field min(T, 4999) single entities.
+
+**Still open:**
+- The rebuild leaves its leftovers at the prefab's default bundle size. That default was confirmed to be 0 (single) only for the Soldier and Archer prefabs.
+- A troop add during the ~1 s before a wave-end rebuild finishes might briefly leave extra entities until the next wave end (unconfirmed).
+- None of this has been observed in play.
 
 ### 5.3 Floating-point limit
 - HP is a 64-bit double. A 1e9 subtraction rounds away once HP > 2^83 ≈ 9.67e24. A 1.5e9 hit lasts until about 2^84 ≈ 1.93e25.
@@ -455,7 +521,6 @@ Asset `WaveOptions` (referenced by the live battle scene's `Core.Wave` component
 7. **Reinforce rate.** The per-stack regeneration rate (only the 3× and 50% bounds were confirmed).
 8. **Level-up drops.** Whether dropping a Jack of Rainbows card onto an existing building to level it increments the ray counter.
 9. **Base-attack slot.** Whether Warlord or castle wins the shared base-attack slot when both are present.
-10. **Troop grouping thresholds.** See §5.2; being re-checked against a community formula.
 
 ## 16. Sources
 

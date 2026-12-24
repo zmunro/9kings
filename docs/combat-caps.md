@@ -14,10 +14,12 @@
 - **HP: at most 1e9 in a fight** (exceptions below).
   - At the start of each wave, every unit's fight HP is set to its on-screen HP, capped at 1e9.
   - Anything above that does nothing. That's why units showing 1e21 to 1e91 HP die to a single 1e9 hit.
-- **Big plots fight in bundles.** *(These thresholds are being re-checked against a community formula; treat them as unconfirmed for now.)*
-  - Plots with 100+ troops fight in bundles of 4 (bundles of 9 at 450+). Boar and Raptor are never bundled.
+- **Big plots fight in bundles.**
+  - Plots with 100 to 449 troops fight in bundles of 4; plots with 450+ fight in bundles of 9. Boar and Raptor are never bundled.
+  - At the start of each battle, leftovers that don't fill a bundle fight as single troops (for example, 299 troops = 74 bundles of 4 + 3 singles). Troops added mid-wave can form one smaller bundle until the wave ends.
   - Each bundle shares **one** HP pool: its troops' HP added up, capped at 1e9. The popup still shows one troop's stats.
   - A plot sends at most 4,999 troops into a fight.
+  - *A Discord formula with bundles from 300 and 1,800 and a fixed 81 singles doesn't match the code. The only 81 in troop code is the old Mecha merge. Details: [technical write-up §5.2](combat-caps-technical.md#52-troop-grouping-clusters).*
 
 ## Exceptions to the damage cap
 
