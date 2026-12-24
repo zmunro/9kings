@@ -634,6 +634,57 @@ Single player, with nothing healing: about 19.7 min of game time (300 + ~882 s).
 - **Policies.** Ghost units read the opponent snapshot's PolicyVariables (`GetInstance(true)` 0x32ABF3C). Ghost troops get their owner's troop policy multipliers, re-clamped by `set_maxHP` (`Troop.GetPlayData` 0x3387BC0); single-player enemies get none (0x3387BE4–0x3387BF8). (Code)
 - **Caps still apply.** `Entity.GetPlayData` passes flags bit 11 as isEnemy (0x3365058), selecting EnemyHPCap or HPCap; both are 1e9. The ratio boost goes straight through `Boost.AddBoost`, so the speed conversion never runs on this path. (Code)
 
+### 10.4 Single-player battles that never end (Android-traced theory)
+*Status: a theory traced in the Android 1.1.1 code. The steps are labelled Code, Data or Inference. It hasn't been confirmed in a live game or in the Steam 1.0.5 build yet. It was worked out from a player's stalls against Greed Rebellion (King of Greed), King of Nature and Jack of Chaos, using a maxed Reactor build (displayed Move Speed 1E+300).*
+
+**How a single-player battle ends (Code).**
+- **Win:** the enemies-alive counter reaches 0 (`Wave.FixedUpdate` 0x3249E28), then the wave completes 0.9 s later.
+- **Loss:** only after the player's counted allies reach 0. Enemies then switch to "go to castle" (0x33A3618–0x33A3664), and the first one to arrive costs a life (0x337C3D4, §10.2).
+- The enemy bar shows `enemies alive | total enemies` (0x3177EDC).
+
+**What the counter counts (Code).** This partly answers open question 12.
+- At wave start it counts every wave troop except Sporelings (0x325B27C), whatever its flags. Mid-battle enemy spawns add to it.
+- It goes down only in `Wave.DiedEntity` (0x3253CFC), when a counted enemy actually dies.
+- That decrement is skipped if the dying unit has the "ignored by enemies" or "invisible" flag (0x3253C9C–0x3253CA4).
+- A unit removed without dying is never subtracted.
+- So a counted enemy that can't be killed, or that gains one of those flags before it dies, makes the wave unwinnable by kills.
+- No path in the Greed, Nature or Chaos rosters sets those flags on enemy troops. Whether Converter, Pagoda or Warper can set them on enemy troops is Not traced.
+
+**The chain.**
+1. **Reactor troops overflow their own position.**
+   - **Code:** Reactor troops copy the Reactor's displayed stats with caps off (§7.1), so a displayed Move Speed of 1E+300 gives troops a walk speed of 1e300.
+   - **Code:** `TroopMovementJob` works in 32-bit floats (conversion at 0x33A34D4). 1e300 becomes +Inf there, and the next step produces NaN coordinates.
+   - **Inference:** a troop at a NaN position is invisible, fails every range check, so it never attacks, and never dies (≈1e300 HP).
+   - **Code:** Reactor troops spawned before any unit has started for the castle count as allies alive (0x33034CC–0x33034FC).
+   - **Code:** a finite but huge speed is handled correctly, because the overshoot branch snaps the troop to its target. Only a speed above the 32-bit float maximum (≈3.4e38) breaks.
+2. **The nearest-target search never picks them (Code).** It compares distances with a strict `<`, and a NaN distance never compares as nearer.
+3. **Thief and Elf can pick them.**
+   - **Code:** these two pick a random target (`GetRandomEnemy` → picker 0x336E8C0). The picker checks only flags (`(flags & 0xFFE00001) == 1`: alive, not ignored, not invisible, not disposed), not position.
+   - **Code:** Thief's jump is skipped for a NaN distance (`Thief.UpdateEntity` 0x3387A3C).
+   - **Inference:** the Thief then walks toward the NaN point, the same movement step makes its own position NaN, and it can never return to a real position. This was emulated from the disassembly, not run in game.
+4. **Result (Inference).** The enemy is invisible, never attacks, never reaches the castle, still counts on the bar, and nothing that aims by distance can hit it.
+   - **Data:** all three stalled opponents field such a unit. Greed: Thief, Mercenary. Nature: Elf, Boar, Sporeling. Jack of Chaos: Soldier, Wizard, Bomber, Mercenary, **Elf**, Raptor, Defender, Ballista, Warper.
+5. **The player's army stands still.**
+   - **Code:** in single player an ally with no target doesn't walk (0x33A3618–0x33A3708).
+   - **Code:** `Leech.SetAttackEntity` (0x337DA10) uses the standard nearest-enemy search with a range priority. Leech's "steal" is a wave-start plot effect (`WaveBeginOnceEffect`: StealPercentagePerLevel × level, capped at 100%, with CastleMinimumHP/Damage floors, added as flat boosts). It runs before `KingdomArea.Wave_Begin`, so the stolen HP is still capped at 1e9 in combat. The exact arithmetic is Not traced.
+   - **Inference:** the army kills everything it can reach, then stops. Any visible remaining enemies idle too, because they march only when the player's counted allies reach 0, and vanished Reactor troops keep that count at 1 or more.
+6. **Only the stalemate ends it (Code, §10.1).** Every troop on the battle list, vanished ones included, loses 2% of current HP per tick (at least 1, at most 1e9). A normal enemy dies about 882 s after ticks start, so about 20 game-minutes after combat starts, unless it heals.
+7. **Why alt-tabbing "fixes" it (Data + Inference).** Run In Background is on, and focus handlers only save and refresh notification settings. So the battle keeps running while the window is in the background, and the stalemate finishes the hidden enemy. Checked in the Android data only; desktop builds use the same flag.
+
+**Related facts (Code).**
+- **Rays don't mean troops.** `Reactor.Attack` draws its rays before the 999-alive check (0x3345B04). The shared counter goes down only when a Reactor troop is removed, which vanished troops never are. So after 999 spawns the rays are decoration for the rest of the battle.
+- **Spawn point.** Troops spawn at a random point in the backline area, where the rays end, and stay visible there until they acquire a target.
+- **"+N" on the bar.** The bar keeps separate counters for extra and display-only allied troops, and late Reactor spawns register as display-only allies (0x3345D1C). Reading the bar's "+999" as the Reactor's troops is Inference; the text layout is Not traced.
+- **Not the cause:**
+  - Greed Rebellion is a normal wave from the player's own king's deck (`Wave.ChooseEnemies` 0x324DE9C). Single-player enemies get difficulty scaling only, with policy powers at 0 (0x32445AC).
+  - Reactor troops always take the Reactor's side (0x3345B3C).
+  - The Greed, Nature and Chaos decks contain no King of Rainbows units.
+  - Boss +Inf hits (Boss_Greed, Joker, Chaos66, Chaos99) occur only in years 33, 66 and 99.
+- **Blinking.** `Troop.Blink` has one caller, `Entity.Damage`, when a Steel Coat absorbs a hit (shown as 0). Ordinary hits and stalemate ticks show only a number (unless Hide battle damage is on) and blood (if Blood is on). So a unit that isn't blinking just isn't spending coats.
+- **Not traced:** whether towers that pick random targets (Doomstower, Trebuchet, Scout Tower, Dispenser, Reflector) can land a hit on a vanished enemy. They can pick one, but their shots travel toward a NaN point.
+
+**Workaround (Inference from the above).** Keep the Reactor's displayed Move Speed well below ≈1E+38. A battle that is already stuck can be left running at 3× in the background, or forfeited, which costs a life.
+
 ---
 
 ## 11. What on-screen numbers are
@@ -795,7 +846,8 @@ Asset `WaveOptions` (referenced by the live battle scene's `Core.Wave` component
 9. **Base-attack slot.** Whether Warlord or castle wins the shared base-attack slot when both are present.
 10. **Ghost spawn zone.** Does "FrontlineCollider" carry a `PolygonCollider2D` in multiplayer? If not, ghost Reactors never fire, whatever the count.
 11. **Jack of Rainbows cards in multiplayer.** Can kings other than Jack of Rainbows obtain them? This decides how often the viewer's count is non-zero.
-12. **Alive counts.** Do Ghost-class and InvisibleForEnemies troops count toward a side's alive total? If they do, a side holding one can never be emptied.
+12. **Alive counts.** Partly answered in §10.4: the enemy counter includes every wave troop except Sporelings, whatever its flags, and skips the decrement for units that die flagged as ignored or invisible. Still open: whether Converter, Pagoda or Warper ever set those flags on enemy troops, and whether the ally count behaves the same way.
+26. **Reactor speed overflow in play.** Confirm the §10.4 chain in a live game and in the Steam build: Reactor troops at NaN positions, Thieves or Elves following them, and the stall clearing once the Reactor's displayed Move Speed stays below ≈1E+38.
 13. **Mid-battle re-caps.** Only `Entity.Wave_Begin` stores a fresh `GetPlayData`. Does any mid-battle path (Boar/Raptor `Mount`, `RespawnAsAlly`, `ApplyDevolve`, or an unresolved troop vtable +0x468 call in `Reactor.Attack` at 0x3345CAC) re-cap a Reactor troop or wipe overheal?
 14. **AttackCaller overrides.** Do the Defender, Boss and Warper overrides keep the double advance?
 15. **Hourglass list.** It walks its enemy list by index with the count read once (0x333DEB0). Do kills during a pulse skip enemies or throw?

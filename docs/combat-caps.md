@@ -96,6 +96,29 @@ A unit with 1e15+ HP can't realistically be killed by 1e9 hits. Above about 1e25
   - Early on (about the first 3 years, longer with the Vigilant perk), a lost battle costs no life.
   - Losing the final Victory wave ends the run whatever lives you have left.
 
+## Single-player battles that never end
+
+*This is a theory traced in the Android game code. It hasn't been confirmed in a live game or in the Steam version yet. Details are in [§10.4 of the technical write-up](combat-caps-technical.md#104-single-player-battles-that-never-end-android-traced-theory).*
+
+**The symptom.** You're using maxed Reactors. The enemy bar shows 1 to 6 enemies left, but you can't see any of them. Your troops stand around mid-field, and the fight only ends with the stalemate, or when you switch away from the game and come back.
+
+**What's probably happening:**
+- **A Reactor Move Speed of 1E+300 is too big for the game's movement maths.** Reactor troops copy the Reactor's stats with no caps. At that speed the movement code overflows, and the troops glitch: they disappear, never attack and never die. They still count as part of your army.
+- **Thieves and Elves catch the glitch.** Most units go for the nearest target and ignore glitched troops. Thieves (King of Greed) and Elves (King of Nature, and Jack of Chaos's army) pick targets at random. Sometimes they pick a glitched troop, walk toward it and glitch out too. They still count on the enemy bar, but nothing can find or hit them.
+- **Your army isn't broken.** In single player, troops with nothing to target just stand still. They've killed everything they can reach.
+- **The enemy never attacks your castle either,** because enemies only march once all your counted troops are gone, and the glitched Reactor troops never go.
+- **Only the stalemate ends it.** It starts at 5 minutes and kills the hidden enemies about 15 minutes after that (game time). The game keeps running when its window is in the background, which is why switching away often finds the battle over.
+
+**What to do:**
+- **Keep your Reactor's Move Speed well below 1E+38.** Huge but normal-sized speeds work fine; only the overflow breaks things. Look for walk-speed boosts reaching your Reactor's plot.
+- **If a fight is already stuck,** leave it at 3× (it can run in the background) or forfeit, which costs a life.
+- **Leave "Slow down battle when out of troops" off.** It locks the game to 1× once any unit heads for a castle, which slows these fights down.
+
+**Also worth knowing:**
+- Reactor rays keep firing even when the 999-troop limit is full and nothing spawns. Glitched troops never leave, so after 999 spawns the rays are just decoration.
+- Units only flash when a Steel Coat blocks a hit. Units that don't flash during a stalemate are still taking damage.
+- Greed Rebellion is just a wave of your own king's units. It doesn't copy your army.
+
 ## What the numbers on screen mean
 
 | On screen | What it really is |
