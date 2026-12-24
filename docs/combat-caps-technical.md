@@ -635,7 +635,7 @@ Single player, with nothing healing: about 19.7 min of game time (300 + ~882 s).
 - **Caps still apply.** `Entity.GetPlayData` passes flags bit 11 as isEnemy (0x3365058), selecting EnemyHPCap or HPCap; both are 1e9. The ratio boost goes straight through `Boost.AddBoost`, so the speed conversion never runs on this path. (Code)
 
 ### 10.4 Single-player battles that never end (Android-traced theory)
-*Status: a theory traced in the Android 1.1.1 code. The steps are labelled Code, Data or Inference. It hasn't been confirmed in a live game or in the Steam 1.0.5 build yet. It was worked out from a player's stalls against Greed Rebellion (King of Greed), King of Nature and Jack of Chaos, using a maxed Reactor build (displayed Move Speed 1E+300).*
+*Status: traced in the Android 1.1.1 code, and steps 1–4 were re-checked in the Steam 1.0.5 Mac build (Unity Mono) and found to match. The steps are labelled Code, Data or Inference. It hasn't been confirmed in a live game yet. It was worked out from a player's stalls against Greed Rebellion (King of Greed), King of Nature and Jack of Chaos, using a maxed Reactor build (displayed Move Speed 1E+300).*
 
 **How a single-player battle ends (Code).**
 - **Win:** the enemies-alive counter reaches 0 (`Wave.FixedUpdate` 0x3249E28), then the wave completes 0.9 s later.
@@ -674,7 +674,7 @@ Single player, with nothing healing: about 19.7 min of game time (300 + ~882 s).
 **Related facts (Code).**
 - **Rays don't mean troops.** `Reactor.Attack` draws its rays before the 999-alive check (0x3345B04). The shared counter goes down only when a Reactor troop is removed, which vanished troops never are. So after 999 spawns the rays are decoration for the rest of the battle.
 - **Spawn point.** Troops spawn at a random point in the backline area, where the rays end, and stay visible there until they acquire a target.
-- **"+N" on the bar.** The bar keeps separate counters for extra and display-only allied troops, and late Reactor spawns register as display-only allies (0x3345D1C). Reading the bar's "+999" as the Reactor's troops is Inference; the text layout is Not traced.
+- **"+N" on the bar (Steam 1.0.5 code).** The enemy bar shows `EnemiesAlive | TotalEnemies`. The total gets a "+" in front when it equals the wave's MaxUnits cap. So "6 | +999" means 6 enemies are still counted in a wave capped at 999. It has nothing to do with Reactor troops. (Late Reactor spawns do register as display-only allies, 0x3345D1C, but that isn't what this number shows.)
 - **Not the cause:**
   - Greed Rebellion is a normal wave from the player's own king's deck (`Wave.ChooseEnemies` 0x324DE9C). Single-player enemies get difficulty scaling only, with policy powers at 0 (0x32445AC).
   - Reactor troops always take the Reactor's side (0x3345B3C).
@@ -847,7 +847,7 @@ Asset `WaveOptions` (referenced by the live battle scene's `Core.Wave` component
 10. **Ghost spawn zone.** Does "FrontlineCollider" carry a `PolygonCollider2D` in multiplayer? If not, ghost Reactors never fire, whatever the count.
 11. **Jack of Rainbows cards in multiplayer.** Can kings other than Jack of Rainbows obtain them? This decides how often the viewer's count is non-zero.
 12. **Alive counts.** Partly answered in §10.4: the enemy counter includes every wave troop except Sporelings, whatever its flags, and skips the decrement for units that die flagged as ignored or invisible. Still open: whether Converter, Pagoda or Warper ever set those flags on enemy troops, and whether the ally count behaves the same way.
-26. **Reactor speed overflow in play.** Confirm the §10.4 chain in a live game and in the Steam build: Reactor troops at NaN positions, Thieves or Elves following them, and the stall clearing once the Reactor's displayed Move Speed stays below ≈1E+38.
+26. **Reactor speed overflow in play.** Confirm the §10.4 chain in a live game (the code matches in both the Android and Steam Mac builds): Reactor troops at NaN positions, Thieves or Elves following them, and the stall clearing once the Reactor's displayed Move Speed stays below ≈1E+38.
 13. **Mid-battle re-caps.** Only `Entity.Wave_Begin` stores a fresh `GetPlayData`. Does any mid-battle path (Boar/Raptor `Mount`, `RespawnAsAlly`, `ApplyDevolve`, or an unresolved troop vtable +0x468 call in `Reactor.Attack` at 0x3345CAC) re-cap a Reactor troop or wipe overheal?
 14. **AttackCaller overrides.** Do the Defender, Boss and Warper overrides keep the double advance?
 15. **Hourglass list.** It walks its enemy list by index with the count read once (0x333DEB0). Do kills during a pulse skip enemies or throw?

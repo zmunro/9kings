@@ -98,7 +98,7 @@ A unit with 1e15+ HP can't realistically be killed by 1e9 hits. Above about 1e25
 
 ## Single-player battles that never end
 
-*This is a theory traced in the Android game code. It hasn't been confirmed in a live game or in the Steam version yet. Details are in [§10.4 of the technical write-up](combat-caps-technical.md#104-single-player-battles-that-never-end-android-traced-theory).*
+*This is a theory traced in the game code, both Android and the Steam Mac version. It hasn't been confirmed in a live game yet. Details are in [§10.4 of the technical write-up](combat-caps-technical.md#104-single-player-battles-that-never-end-android-traced-theory).*
 
 **The symptom.** You're using maxed Reactors. The enemy bar shows 1 to 6 enemies left, but you can't see any of them. Your troops stand around mid-field, and the fight only ends with the stalemate, or when you switch away from the game and come back.
 
@@ -118,6 +118,7 @@ A unit with 1e15+ HP can't realistically be killed by 1e9 hits. Above about 1e25
 - Reactor rays keep firing even when the 999-troop limit is full and nothing spawns. Glitched troops never leave, so after 999 spawns the rays are just decoration.
 - Units only flash when a Steel Coat blocks a hit. Units that don't flash during a stalemate are still taking damage.
 - Greed Rebellion is just a wave of your own king's units. It doesn't copy your army.
+- A "+" on the enemy bar's total (for example "6 | +999") means the wave hit its 999-unit cap. The first number is how many enemies are still counted.
 
 ## What the numbers on screen mean
 
