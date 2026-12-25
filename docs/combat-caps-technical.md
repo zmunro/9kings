@@ -658,10 +658,12 @@ Single player, with nothing healing: about 19.7 min of game time (300 + ~882 s).
    - **Code:** Reactor troops spawned before any unit has started for the castle count as allies alive (0x33034CC–0x33034FC).
    - **Code:** a finite but huge speed is handled correctly, because the overshoot branch snaps the troop to its target. Only a speed above the 32-bit float maximum (≈3.4e38) breaks.
 2. **The nearest-target search never picks them (Code).** It compares distances with a strict `<`, and a NaN distance never compares as nearer.
-3. **Thief and Elf can pick them.**
-   - **Code:** these two pick a random target (`GetRandomEnemy` → picker 0x336E8C0). The picker checks only flags (`(flags & 0xFFE00001) == 1`: alive, not ignored, not invisible, not disposed), not position.
-   - **Code:** Thief's jump is skipped for a NaN distance (`Thief.UpdateEntity` 0x3387A3C).
-   - **Inference:** the Thief then walks toward the NaN point, the same movement step makes its own position NaN, and it can never return to a real position. This was emulated from the disassembly, not run in game.
+3. **Enemies can follow them into NaN.** Two routes:
+   - **Log + Code (any enemy):** the nearest search (`GetNearestHelper_Search`, strict `<`) can't select a unit that is already NaN, but an enemy can pick a Reactor troop in its first frames while it is still finite, and keep it as `m_AttackEntity`. A target is dropped only on death or dispose. When the target goes NaN, the enemy moving toward it goes NaN too. Seen in the second live capture below (Ballistas).
+   - **Code (Thief and Elf):**
+     - These two pick a random target (`GetRandomEnemy` → picker 0x336E8C0). The picker checks only flags (`(flags & 0xFFE00001) == 1`: alive, not ignored, not invisible, not disposed), not position.
+     - Thief's jump is skipped for a NaN distance (`Thief.UpdateEntity` 0x3387A3C).
+     - **Inference:** the Thief then walks toward the NaN point, the same movement step makes its own position NaN, and it can never return to a real position. This was emulated from the disassembly, not run in game.
 4. **Result (Inference).** The enemy is invisible, never attacks, never reaches the castle, still counts on the bar, and nothing that aims by distance can hit it.
    - **Data:** all three stalled opponents field such a unit. Greed: Thief, Mercenary. Nature: Elf, Boar, Sporeling. Jack of Chaos: Soldier, Wizard, Bomber, Mercenary, **Elf**, Raptor, Defender, Ballista, Warper.
 5. **The player's army stands still.**
@@ -679,7 +681,9 @@ Single player, with nothing healing: about 19.7 min of game time (300 + ~882 s).
 - **Stalemate (Log).** `stalemate_start` came at 300.1 game seconds, and earlier castle clicks didn't delay it. Ticks then arrived about once per game second. Enemies lost 2% of current HP per tick (1e9 down to about 1.94e5 by 748 s, with 343 still alive). All 999 Reactor troops recorded no HP change on every tick: 2% × 1e300 is clamped to 1e9 in `Entity.Damage`, and 1e300 − 1e9 rounds back to 1e300 in a double. That matches §10.1's ~880 ticks for a 1e9-HP unit. The battle was ended by hand before that.
 - So no Thief or Elf is needed. When every counted ally is a NaN Reactor troop, **visible, ordinary enemies stand idle**: their nearest search never picks a NaN unit (step 2), and they don't march because allies are still counted (step 5). Steps 3–4 are a second way to reach the same state, with enemies hidden as well.
 
-**The castle breaks the stall (Code, from the Steam build).** Every castle fires an area blast at the nearest or a random enemy, with no range limit. It fires on its own only with **Auto Attack** on (or the Mothership's forced auto-attack); otherwise only while the player holds the attack button. This is probably why most such fights still end. Whether the castle can hit an enemy at a NaN position is Not traced.
+**The castle can break the first kind of stall, not the second (Code, from the Steam build).** The Palace fires an area blast at the nearest or a random enemy, with no range limit. Castles fire on their own only with **Auto Attack** on (or the Mothership's forced auto-attack); otherwise only while the player holds the attack button. That ends a stall of idle enemies at finite positions, which is probably why most such fights still end. It can't end a stall where the remaining enemies are themselves NaN: Stronghold towers use `GetNearestEnemy`, which skips NaN units, and the Palace's blast would land at a NaN point and hit nothing. Then only stalemate ticks finish it.
+
+**Second live capture (Log).** Year 165, King of Greed vs King of Stone; the player's castle was a Stronghold after Randomify. At 457 s, during the stalemate, 140 Ballista enemies were alive, **all at NaN positions**, each holding a NaN Reactor troop as its attack target. All 999 allies were NaN Reactor troops. No castle can reach these enemies; only stalemate ticks (2% of current HP, at least 1 per hit) can.
 
 **Display-only spawns (Log + Code).** If no allies are alive when the Reactor fires (`EnemiesStartedGoingToCastle` already set), its troops spawn display-only: `IgnoredByEnemies` and not counted. Enemies then walk straight to the castle. In the log this lost two battles about 2.5 s in, after the player removed the plot troops that had been alive at the first Reactor volley.
 
@@ -697,7 +701,7 @@ Single player, with nothing healing: about 19.7 min of game time (300 + ~882 s).
 - **Blinking.** `Troop.Blink` has one caller, `Entity.Damage`, when a Steel Coat absorbs a hit (shown as 0). Ordinary hits and stalemate ticks show only a number (unless Hide battle damage is on) and blood (if Blood is on). So a unit that isn't blinking just isn't spending coats.
 - **Not traced:** whether towers that pick random targets (Doomstower, Trebuchet, Scout Tower, Dispenser, Reflector) can land a hit on a vanished enemy. They can pick one, but their shots travel toward a NaN point.
 
-**Workaround (Inference from the above).** Keep the Reactor's displayed Move Speed well below ≈1E+38. Turn Auto Attack on so the castle keeps firing. Keep some plot troops alive at the first Reactor volley, so its troops aren't display-only. A battle that is already stuck can be left running at 3× in the background, or forfeited, which costs a life.
+**Workaround (Inference from the above).** Keep the Reactor's displayed Move Speed well below ≈1E+38. Turn Auto Attack on so the castle keeps firing; this helps only while the remaining enemies are at real positions. Keep some plot troops alive at the first Reactor volley, so its troops aren't display-only. A battle that is already stuck can be left running at 3× in the background, or forfeited, which costs a life.
 
 ---
 
@@ -861,7 +865,7 @@ Asset `WaveOptions` (referenced by the live battle scene's `Core.Wave` component
 10. **Ghost spawn zone.** Does "FrontlineCollider" carry a `PolygonCollider2D` in multiplayer? If not, ghost Reactors never fire, whatever the count.
 11. **Jack of Rainbows cards in multiplayer.** Can kings other than Jack of Rainbows obtain them? This decides how often the viewer's count is non-zero.
 12. **Alive counts.** Partly answered in §10.4: the enemy counter includes every wave troop except Sporelings, whatever its flags, and skips the decrement for units that die flagged as ignored or invisible. Still open: whether Converter, Pagoda or Warper ever set those flags on enemy troops, and whether the ally count behaves the same way.
-26. **Reactor speed overflow in play.** The core stall is confirmed in a live log (§10.4). Still to see in a log: Thieves or Elves locking onto NaN Reactor troops, how enemies at NaN positions still get killed, whether the castle can hit them, and Reactor troops at NaN positions, Thieves or Elves following them, and the stall clearing once the Reactor's displayed Move Speed stays below ≈1E+38.
+26. **Reactor speed overflow in play.** The core stall and enemies following Reactor troops into NaN are both confirmed in live logs (§10.4). Still to see in a log: the Thief/Elf random-pick route, how enemies at NaN positions were still killed in some fights, and the stall clearing once the Reactor's displayed Move Speed stays below ≈1E+38.
 13. **Mid-battle re-caps.** Only `Entity.Wave_Begin` stores a fresh `GetPlayData`. Does any mid-battle path (Boar/Raptor `Mount`, `RespawnAsAlly`, `ApplyDevolve`, or an unresolved troop vtable +0x468 call in `Reactor.Attack` at 0x3345CAC) re-cap a Reactor troop or wipe overheal?
 14. **AttackCaller overrides.** Do the Defender, Boss and Warper overrides keep the double advance?
 15. **Hourglass list.** It walks its enemy list by index with the count read once (0x333DEB0). Do kills during a pulse skip enemies or throw?
