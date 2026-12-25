@@ -98,20 +98,23 @@ A unit with 1e15+ HP can't realistically be killed by 1e9 hits. Above about 1e25
 
 ## Single-player battles that never end
 
-*This is a theory traced in the game code, both Android and the Steam Mac version. It hasn't been confirmed in a live game yet. Details are in [§10.4 of the technical write-up](combat-caps-technical.md#104-single-player-battles-that-never-end-android-traced-theory).*
+*Traced in the game code (Android and the Steam Mac version), and the main part was confirmed in a live game with a logging mod. Details are in [§10.4 of the technical write-up](combat-caps-technical.md#104-single-player-battles-that-never-end).*
 
-**The symptom.** You're using maxed Reactors. The enemy bar shows 1 to 6 enemies left, but you can't see any of them. Your troops stand around mid-field, and the fight only ends with the stalemate, or when you switch away from the game and come back.
+**The symptom.** You're using maxed Reactors. Enemies stop fighting and just stand there, or the enemy bar shows a few left that you can't see. Your troops stand around mid-field too, and the fight only ends with the stalemate, or when you switch away from the game and come back.
 
 **What's probably happening:**
 - **A Reactor Move Speed of 1E+300 is too big for the game's movement maths.** Reactor troops copy the Reactor's stats with no caps. At that speed the movement code overflows, and the troops glitch: they disappear, never attack and never die. They still count as part of your army.
-- **Thieves and Elves catch the glitch.** Most units go for the nearest target and ignore glitched troops. Thieves (King of Greed) and Elves (King of Nature, and Jack of Chaos's army) pick targets at random. Sometimes they pick a glitched troop, walk toward it and glitch out too. They still count on the enemy bar, but nothing can find or hit them.
+- **Enemies can't target glitched troops.** Units go for the nearest target, and a glitched troop never counts as near. Once your only living troops are glitched Reactor troops, the enemies have nothing to attack and just stand there. A logged fight showed exactly this: 392 enemies standing idle next to 999 glitched Reactor troops, with no hits for nearly 3 minutes.
+- **Thieves and Elves can catch the glitch (not yet seen in a log).** Most units go for the nearest target and ignore glitched troops. Thieves (King of Greed) and Elves (King of Nature, and Jack of Chaos's army) pick targets at random. Sometimes they pick a glitched troop, walk toward it and glitch out too. They still count on the enemy bar, but nothing can find or hit them.
 - **Your army isn't broken.** In single player, troops with nothing to target just stand still. They've killed everything they can reach.
 - **The enemy never attacks your castle either,** because enemies only march once all your counted troops are gone, and the glitched Reactor troops never go.
 - **Only the stalemate ends it.** It starts at 5 minutes and kills the hidden enemies about 15 minutes after that (game time). The game keeps running when its window is in the background, which is why switching away often finds the battle over.
 
 **What to do:**
+- **Turn Auto Attack on.** Your castle's attack has unlimited range, so it keeps hitting enemies when your troops can't. With Auto Attack off, the castle only fires while you hold the button.
 - **Keep your Reactor's Move Speed well below 1E+38.** Huge but normal-sized speeds work fine; only the overflow breaks things. Look for walk-speed boosts reaching your Reactor's plot.
-- **If a fight is already stuck,** leave it at 3× (it can run in the background) or forfeit, which costs a life.
+- **Keep some plot troops alive at the start of each fight.** If no troops of yours are alive when the Reactor first fires, its troops spawn as decoration only: enemies ignore them and walk straight to your castle. A logged run lost two battles this way.
+- **If a fight is already stuck,** hold the castle attack, or leave it at 3× (it can run in the background) or forfeit, which costs a life.
 - **Leave "Slow down battle when out of troops" off.** It locks the game to 1× once any unit heads for a castle, which slows these fights down.
 
 **Also worth knowing:**

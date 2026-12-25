@@ -634,8 +634,8 @@ Single player, with nothing healing: about 19.7 min of game time (300 + ~882 s).
 - **Policies.** Ghost units read the opponent snapshot's PolicyVariables (`GetInstance(true)` 0x32ABF3C). Ghost troops get their owner's troop policy multipliers, re-clamped by `set_maxHP` (`Troop.GetPlayData` 0x3387BC0); single-player enemies get none (0x3387BE4–0x3387BF8). (Code)
 - **Caps still apply.** `Entity.GetPlayData` passes flags bit 11 as isEnemy (0x3365058), selecting EnemyHPCap or HPCap; both are 1e9. The ratio boost goes straight through `Boost.AddBoost`, so the speed conversion never runs on this path. (Code)
 
-### 10.4 Single-player battles that never end (Android-traced theory)
-*Status: traced in the Android 1.1.1 code, and steps 1–4 were re-checked in the Steam 1.0.5 Mac build (Unity Mono) and found to match. The steps are labelled Code, Data or Inference. It hasn't been confirmed in a live game yet. It was worked out from a player's stalls against Greed Rebellion (King of Greed), King of Nature and Jack of Chaos, using a maxed Reactor build (displayed Move Speed 1E+300).*
+### 10.4 Single-player battles that never end
+*Status: traced in the Android 1.1.1 code; steps 1–4 were re-checked in the Steam 1.0.5 Mac build (Unity Mono) and found to match. The core stall (steps 1, 2, 5 and 6) was then **confirmed in a live game** with a logging mod on Steam 1.0.5 (see "Live capture" below). The Thief/Elf branch (steps 3–4) has not been seen in a log yet. Steps are labelled Code, Data, Inference or Log. It was worked out from a player's stalls against Greed Rebellion (King of Greed), King of Nature and Jack of Chaos, using a maxed Reactor build (displayed Move Speed 1E+300).*
 
 **How a single-player battle ends (Code).**
 - **Win:** the enemies-alive counter reaches 0 (`Wave.FixedUpdate` 0x3249E28), then the wave completes 0.9 s later.
@@ -671,6 +671,19 @@ Single player, with nothing healing: about 19.7 min of game time (300 + ~882 s).
 6. **Only the stalemate ends it (Code, §10.1).** Every troop on the battle list, vanished ones included, loses 2% of current HP per tick (at least 1, at most 1e9). A normal enemy dies about 882 s after ticks start, so about 20 game-minutes after combat starts, unless it heals.
 7. **Why alt-tabbing "fixes" it (Data + Inference).** Run In Background is on, and focus handlers only save and refresh notification settings. So the battle keeps running while the window is in the background, and the stalemate finishes the hidden enemy. Checked in the Android data only; desktop builds use the same flag.
 
+**Live capture (Log, Steam 1.0.5 Mac, logging mod).** Year 162, King of Greed vs King of Nomads. Three Mercenary plots, one Reactor (217 Rainbow cards, 999 troops, displayed walk speed 1e300) and the Palace castle, with Auto Attack off and no clicking.
+- 0–25 s: normal fighting; enemies fell from 999 to 392 and the Mercenaries all died.
+- By about 9 s every Reactor troop had a NaN position.
+- From 25.7 s: 999 allies, all Reactor troops, all at NaN positions with HP 1e300, alive, without the ignored/invisible flags, so counted (`AlliesAlive = 999`). 392 enemies (Archer 229, Soldier 102, Mob 61) at finite positions with HP 1e9, all targetable and counted, and **all idle with no target**. The castle-march flag stayed false.
+- 26–200 s: zero hits and zero kills. Kills resumed at about 220 s, probably from the castle (not confirmed).
+- So no Thief or Elf is needed. When every counted ally is a NaN Reactor troop, **visible, ordinary enemies stand idle**: their nearest search never picks a NaN unit (step 2), and they don't march because allies are still counted (step 5). Steps 3–4 are a second way to reach the same state, with enemies hidden as well.
+
+**The castle breaks the stall (Code, from the Steam build).** Every castle fires an area blast at the nearest or a random enemy, with no range limit. It fires on its own only with **Auto Attack** on (or the Mothership's forced auto-attack); otherwise only while the player holds the attack button. This is probably why most such fights still end. Whether the castle can hit an enemy at a NaN position is Not traced.
+
+**Display-only spawns (Log + Code).** If no allies are alive when the Reactor fires (`EnemiesStartedGoingToCastle` already set), its troops spawn display-only: `IgnoredByEnemies` and not counted. Enemies then walk straight to the castle. In the log this lost two battles about 2.5 s in, after the player removed the plot troops that had been alive at the first Reactor volley.
+
+**Still open (Log).** In earlier fights up to 888 enemies per battle also got NaN positions and were still killed. How they died is not yet known; a later logger version records each kill's source.
+
 **Related facts (Code).**
 - **Rays don't mean troops.** `Reactor.Attack` draws its rays before the 999-alive check (0x3345B04). The shared counter goes down only when a Reactor troop is removed, which vanished troops never are. So after 999 spawns the rays are decoration for the rest of the battle.
 - **Spawn point.** Troops spawn at a random point in the backline area, where the rays end, and stay visible there until they acquire a target.
@@ -683,7 +696,7 @@ Single player, with nothing healing: about 19.7 min of game time (300 + ~882 s).
 - **Blinking.** `Troop.Blink` has one caller, `Entity.Damage`, when a Steel Coat absorbs a hit (shown as 0). Ordinary hits and stalemate ticks show only a number (unless Hide battle damage is on) and blood (if Blood is on). So a unit that isn't blinking just isn't spending coats.
 - **Not traced:** whether towers that pick random targets (Doomstower, Trebuchet, Scout Tower, Dispenser, Reflector) can land a hit on a vanished enemy. They can pick one, but their shots travel toward a NaN point.
 
-**Workaround (Inference from the above).** Keep the Reactor's displayed Move Speed well below ≈1E+38. A battle that is already stuck can be left running at 3× in the background, or forfeited, which costs a life.
+**Workaround (Inference from the above).** Keep the Reactor's displayed Move Speed well below ≈1E+38. Turn Auto Attack on so the castle keeps firing. Keep some plot troops alive at the first Reactor volley, so its troops aren't display-only. A battle that is already stuck can be left running at 3× in the background, or forfeited, which costs a life.
 
 ---
 
@@ -847,7 +860,7 @@ Asset `WaveOptions` (referenced by the live battle scene's `Core.Wave` component
 10. **Ghost spawn zone.** Does "FrontlineCollider" carry a `PolygonCollider2D` in multiplayer? If not, ghost Reactors never fire, whatever the count.
 11. **Jack of Rainbows cards in multiplayer.** Can kings other than Jack of Rainbows obtain them? This decides how often the viewer's count is non-zero.
 12. **Alive counts.** Partly answered in §10.4: the enemy counter includes every wave troop except Sporelings, whatever its flags, and skips the decrement for units that die flagged as ignored or invisible. Still open: whether Converter, Pagoda or Warper ever set those flags on enemy troops, and whether the ally count behaves the same way.
-26. **Reactor speed overflow in play.** Confirm the §10.4 chain in a live game (the code matches in both the Android and Steam Mac builds): Reactor troops at NaN positions, Thieves or Elves following them, and the stall clearing once the Reactor's displayed Move Speed stays below ≈1E+38.
+26. **Reactor speed overflow in play.** The core stall is confirmed in a live log (§10.4). Still to see in a log: Thieves or Elves locking onto NaN Reactor troops, how enemies at NaN positions still get killed, whether the castle can hit them, and Reactor troops at NaN positions, Thieves or Elves following them, and the stall clearing once the Reactor's displayed Move Speed stays below ≈1E+38.
 13. **Mid-battle re-caps.** Only `Entity.Wave_Begin` stores a fresh `GetPlayData`. Does any mid-battle path (Boar/Raptor `Mount`, `RespawnAsAlly`, `ApplyDevolve`, or an unresolved troop vtable +0x468 call in `Reactor.Attack` at 0x3345CAC) re-cap a Reactor troop or wipe overheal?
 14. **AttackCaller overrides.** Do the Defender, Boss and Warper overrides keep the double advance?
 15. **Hourglass list.** It walks its enemy list by index with the count read once (0x333DEB0). Do kills during a pulse skip enemies or throw?
